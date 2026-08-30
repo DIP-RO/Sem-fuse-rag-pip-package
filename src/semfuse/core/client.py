@@ -11,8 +11,11 @@ This is the single entry point users interact with::
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 from semfuse.chunking.recursive import RecursiveCharacterChunker
 from semfuse.core.config import (
@@ -45,7 +48,7 @@ from semfuse.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
-__version__ = "0.9.2"
+__version__ = "0.10.0"
 
 _INDEX_INFO_FILE = "index_info.json"
 
@@ -172,6 +175,13 @@ class SemFuse:
     @property
     def version(self) -> str:
         return __version__
+
+    # ------------------------------------------------------------------ context
+    def __enter__(self) -> SemFuse:
+        return self
+
+    def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
+        self.close()
 
     # ------------------------------------------------------------------ ingest
     def _make_document(
@@ -301,6 +311,56 @@ class SemFuse:
         logger.info("Indexed %d chunks from %d files under %s.", total, len(files), root)
         return total
 
+    def add_records(
+        self,
+        records: list[dict[str, Any]],
+        *,
+        text_field: str = "text",
+        id_field: str | None = "id",
+        metadata_fields: list[str] | None = None,
+        source: str = "records",
+        persist: bool = True,
+    ) -> int:
+        """Index a list of dict records (e.g. from JSONL/CSV/DataFrame).
+
+        Each record must have a ``text_field`` key. If ``id_field`` is set and
+        present, its value becomes the ``document_id``. Any keys listed in
+        ``metadata_fields`` (or, if None, all keys except text/id) become
+        chunk metadata.
+
+        Example::
+
+            db.add_records([
+                {"id": "a1", "text": "ঢাকা বাংলাদেশের রাজধানী।", "topic": "geo"},
+                {"id": "a2", "text": "Dhaka is the capital.", "topic": "geo"},
+            ])
+        """
+        if not records:
+            return 0
+        texts: list[str] = []
+        metas: list[dict[str, Any]] = []
+        doc_ids: list[str | None] = []
+        for rec in records:
+            if text_field not in rec:
+                raise ConfigurationError(
+                    f"record missing required text_field {text_field!r}: {rec!r}"
+                )
+            texts.append(str(rec[text_field]))
+            doc_id = str(rec[id_field]) if id_field and id_field in rec else None
+            doc_ids.append(doc_id)
+            if metadata_fields is not None:
+                meta = {k: rec[k] for k in metadata_fields if k in rec}
+            else:
+                skip = {text_field, id_field} if id_field else {text_field}
+                meta = {k: v for k, v in rec.items() if k not in skip}
+            metas.append(meta)
+        total = 0
+        for text, meta, doc_id in zip(texts, metas, doc_ids, strict=True):
+            total += self.add(text, metadata=meta, source=source, document_id=doc_id, persist=False)
+        if persist:
+            self._store.persist()
+        return total
+
     def _index_documents(self, docs: list[Document], persist: bool) -> int:
         chunks: list[DocumentChunk] = []
         for doc in docs:
@@ -384,6 +444,38 @@ class SemFuse:
             ]
         return results
 
+    def search_many(
+        self,
+        queries: list[str],
+        *,
+        top_k: int | None = None,
+        score_threshold: float | None = None,
+        filter: dict[str, object] | None = None,
+        mode: str | SearchMode | None = None,
+        rerank: bool | None = None,
+        include_metadata: bool = True,
+    ) -> list[list[SearchResult]]:
+        """Batch search: run ``search`` for each query, return a list of result lists.
+
+        Convenient for evaluation loops and notebooks::
+
+            results = db.search_many(["capital of BD?", "river of BD?"], top_k=3)
+            for q, rs in zip(queries, results):
+                print(q, "->", [r.document_id for r in rs])
+        """
+        return [
+            self.search(
+                q,
+                top_k=top_k,
+                score_threshold=score_threshold,
+                filter=filter,
+                mode=mode,
+                rerank=rerank,
+                include_metadata=include_metadata,
+            )
+            for q in queries
+        ]
+
     def _retrieve(
         self,
         normalized_query: str,
@@ -444,6 +536,37 @@ class SemFuse:
 
     def persist(self) -> None:
         self._store.persist()
+
+    # ------------------------------------------------------------------ access
+    def get_chunk(self, chunk_id: str) -> DocumentChunk | None:
+        """Return the chunk with ``chunk_id``, or None if not found."""
+        return self._store.get_chunk(chunk_id)
+
+    def get_document(self, document_id: str) -> list[DocumentChunk]:
+        """All chunks belonging to ``document_id``, in chunk_index order."""
+        return self._store.get_document_chunks(document_id)
+
+    def document_ids(self) -> list[str]:
+        """Sorted unique document ids in the index."""
+        return self._store.document_ids()
+
+    def iter_chunks(self) -> Iterator[DocumentChunk]:
+        """Iterate over all stored chunks without copying the whole list."""
+        yield from self._store.iter_chunks()
+
+    def remove_document(self, document_id: str, persist: bool = True) -> int:
+        """Remove every chunk for ``document_id``. Returns count removed."""
+        removed = self._store.remove_document(document_id)
+        if removed and persist:
+            self._store.persist()
+        return removed
+
+    def update_metadata(self, chunk_id: str, metadata: dict[str, Any], persist: bool = True) -> bool:
+        """Replace a chunk's metadata. Returns False if chunk_id not found."""
+        ok = self._store.update_metadata(chunk_id, metadata)
+        if ok and persist:
+            self._store.persist()
+        return ok
 
     # ------------------------------------------------------------------ info
     def _language_distribution(self) -> dict[str, int]:
@@ -515,6 +638,126 @@ class SemFuse:
                 {"score": r.score, "language": r.language.value, "text": r.text[:80]} for r in results
             ],
         }
+
+    # ------------------------------------------------------------------ analysis
+    def stats(self) -> dict[str, Any]:
+        """Corpus statistics for quick inspection in notebooks/research.
+
+        Includes document/chunk counts, language distribution, average chunk
+        length (chars and tokens), min/max chunk length, and the number of
+        duplicate content hashes (which were deduplicated at ingest).
+        """
+        chunks = self._store.chunks()
+        n = len(chunks)
+        if n == 0:
+            return {
+                "document_count": 0,
+                "chunk_count": 0,
+                "language_distribution": {},
+                "avg_chunk_chars": 0.0,
+                "min_chunk_chars": 0,
+                "max_chunk_chars": 0,
+                "avg_chunk_tokens": 0.0,
+                "unique_content_hashes": 0,
+            }
+        char_lens = [len(c.text) for c in chunks]
+        token_lens = [len(c.normalized_text.split()) for c in chunks]
+        hashes = {c.content_hash for c in chunks if c.content_hash}
+        return {
+            "document_count": self._unique_document_count(),
+            "chunk_count": n,
+            "language_distribution": self._language_distribution(),
+            "avg_chunk_chars": round(sum(char_lens) / n, 2),
+            "min_chunk_chars": min(char_lens),
+            "max_chunk_chars": max(char_lens),
+            "avg_chunk_tokens": round(sum(token_lens) / n, 2),
+            "unique_content_hashes": len(hashes),
+        }
+
+    def find_similar(
+        self,
+        text: str,
+        *,
+        top_k: int = 5,
+        exclude_document_id: str | None = None,
+        score_threshold: float = 0.0,
+    ) -> list[SearchResult]:
+        """Find chunks in the index most similar to ``text``.
+
+        Useful for dedup detection, paraphrase discovery, and corpus
+        exploration. If ``exclude_document_id`` is set, chunks from that
+        document are excluded (so a document doesn't match itself).
+        """
+        if not isinstance(text, str) or not text.strip():
+            raise ConfigurationError("text must be a non-empty string")
+        _, normalized = self._prepare_query(text)
+        results = self._retriever.retrieve(normalized, top_k=max(top_k * 2, 10))
+        if exclude_document_id:
+            results = [r for r in results if r.document_id != exclude_document_id]
+        if score_threshold > 0:
+            results = [r for r in results if r.score >= score_threshold]
+        return results[:top_k]
+
+    def find_duplicates(self, *, threshold: float = 0.85) -> list[tuple[SearchResult, SearchResult]]:
+        """Find near-duplicate chunk pairs in the index.
+
+        Computes pairwise cosine similarity between all chunk embeddings and
+        returns pairs whose similarity is >= ``threshold``. Each pair is
+        ordered by chunk_id to avoid duplicates (A,B and B,A).
+
+        Warning: O(n^2) in the number of chunks — only practical for small
+        corpora (a few thousand chunks). For larger corpora, use
+        ``find_similar`` per chunk with a high threshold.
+        """
+        chunks = self._store.chunks()
+        n = len(chunks)
+        if n < 2:
+            return []
+        matrix = self._store._vectors  # noqa: SLF001 - internal access for analysis
+        norms = np.linalg.norm(matrix, axis=1, keepdims=True) + 1e-12
+        normalized = matrix / norms
+        sim = normalized @ normalized.T
+        pairs: list[tuple[SearchResult, SearchResult]] = []
+        seen: set[tuple[str, ...]] = set()
+        for i in range(n):
+            for j in range(i + 1, n):
+                if sim[i, j] < threshold:
+                    continue
+                ci = chunks[i]
+                cj = chunks[j]
+                key = tuple(sorted((ci.chunk_id, cj.chunk_id)))
+                if key in seen:
+                    continue
+                seen.add(key)
+                ri = self._store._make_result(i, float(sim[i, j]))  # noqa: SLF001
+                rj = self._store._make_result(j, float(sim[i, j]))  # noqa: SLF001
+                pairs.append((ri, rj))
+        pairs.sort(key=lambda p: -p[0].score)
+        return pairs
+
+    def expand_query(self, query: str, *, top_k: int = 5) -> list[str]:
+        """Return query-expansion terms from the top retrieved chunks.
+
+        Extracts the most frequent content tokens from the top-k retrieved
+        passages (excluding the query's own tokens), giving the researcher a
+        view of what vocabulary the retrieval is surfacing. Useful for
+        understanding cross-lingual matches and tuning queries.
+        """
+        import re
+        from collections import Counter
+
+        if not isinstance(query, str) or not query.strip():
+            raise ConfigurationError("query must be a non-empty string")
+        _, normalized = self._prepare_query(query)
+        results = self._retriever.retrieve(normalized, top_k=top_k)
+        q_tokens = {t.lower() for t in re.findall(r"[\wঀ-৿]+", query.lower())}
+        counter: Counter[str] = Counter()
+        for r in results:
+            for tok in re.findall(r"[\wঀ-৿]+", r.text.lower()):
+                if tok in q_tokens or len(tok) < 2:
+                    continue
+                counter[tok] += 1
+        return [tok for tok, _ in counter.most_common(top_k * 4)]
 
     def close(self) -> None:
         """Persist and release resources."""

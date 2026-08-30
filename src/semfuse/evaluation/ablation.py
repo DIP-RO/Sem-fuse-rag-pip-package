@@ -122,6 +122,18 @@ class AblationReport:
             ]
         }
 
+    def to_json(self, *, indent: int = 2) -> str:
+        """Serialize the report to a JSON string."""
+        import json
+
+        return json.dumps(self.to_dict(), indent=indent, ensure_ascii=False)
+
+    def save(self, path: str) -> None:
+        """Save the report to a JSON file."""
+        from semfuse.utils.serializers import save_json
+
+        save_json(self.to_dict(), path)
+
 
 # ---------------------------------------------------------------------------
 # Predefined ablation configs

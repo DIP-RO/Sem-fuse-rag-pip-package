@@ -46,6 +46,22 @@ class VectorStore(Protocol):
         """All stored chunks, in insertion order."""
         ...
 
+    def get_chunk(self, chunk_id: str) -> DocumentChunk | None:
+        """Return the chunk with ``chunk_id``, or None if not found."""
+        ...
+
+    def get_document_chunks(self, document_id: str) -> list[DocumentChunk]:
+        """All chunks belonging to ``document_id``."""
+        ...
+
+    def remove_document(self, document_id: str) -> int:
+        """Remove every chunk for ``document_id``. Returns count removed."""
+        ...
+
+    def update_metadata(self, chunk_id: str, metadata: dict[str, object]) -> bool:
+        """Replace a chunk's metadata. Returns False if not found."""
+        ...
+
     def persist(self) -> None:
         """Persist the store to disk."""
         ...

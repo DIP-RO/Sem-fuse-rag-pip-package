@@ -7,10 +7,11 @@ queries and relevant document ids, reporting Recall@K, Hit@K, NDCG@K, and MRR.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 from semfuse.core.types import SearchResult
 from semfuse.evaluation.metrics import hit_at_k, mrr, ndcg_at_k, recall_at_k
+from semfuse.utils.serializers import html_kv, html_table, to_dict, to_json
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,16 @@ class EvaluationReport:
     def __repr__(self) -> str:
         summary = ", ".join(f"{k}={v:.4f}" for k, v in sorted(self.metrics.items()))
         return f"EvaluationReport(samples={self.sample_count}, {summary})"
+
+    def to_dict(self) -> dict[str, Any]:
+        return to_dict(self)
+
+    def to_json(self, *, indent: int = 2) -> str:
+        return to_json(self, indent=indent)
+
+    def _repr_html_(self) -> str:
+        metric_rows = [{"metric": k, "value": f"{v:.4f}"} for k, v in sorted(self.metrics.items())]
+        return html_kv([("sample_count", self.sample_count)]) + "<h4>Metrics</h4>" + html_table(metric_rows)
 
 
 class _Searchable(Protocol):

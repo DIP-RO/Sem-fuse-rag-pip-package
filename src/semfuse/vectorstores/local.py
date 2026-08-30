@@ -249,6 +249,70 @@ class LocalVectorStore:
         """All stored chunks, in insertion order (copy of the internal list)."""
         return list(self._chunks)
 
+    def iter_chunks(self):
+        """Iterate over stored chunks without copying the whole list."""
+        yield from self._chunks
+
+    def get_chunk(self, chunk_id: str) -> DocumentChunk | None:
+        """Return the chunk with ``chunk_id``, or None if not found."""
+        for c in self._chunks:
+            if c.chunk_id == chunk_id:
+                return c
+        return None
+
+    def get_document_chunks(self, document_id: str) -> list[DocumentChunk]:
+        """All chunks belonging to ``document_id``, in chunk_index order."""
+        return sorted(
+            (c for c in self._chunks if c.document_id == document_id),
+            key=lambda c: c.chunk_index,
+        )
+
+    def document_ids(self) -> list[str]:
+        """Sorted unique document ids in the store."""
+        return sorted({c.document_id for c in self._chunks})
+
+    def remove_document(self, document_id: str) -> int:
+        """Remove every chunk belonging to ``document_id``. Returns count removed."""
+        victim_indices = [i for i, c in enumerate(self._chunks) if c.document_id == document_id]
+        if not victim_indices:
+            return 0
+        # Compact vectors and chunk list in one pass.
+        keep_mask = [c.document_id != document_id for c in self._chunks]
+        new_chunks = [c for c, keep in zip(self._chunks, keep_mask, strict=True) if keep]
+        kept = 0
+        for i, keep in enumerate(keep_mask):
+            if keep:
+                if kept != i:
+                    self._buf[kept] = self._buf[i]
+                kept += 1
+        self._count = kept
+        self._chunks = new_chunks
+        self._hash_to_idx = {
+            c.content_hash: i for i, c in enumerate(self._chunks) if c.content_hash
+        }
+        self._norms_cache = None
+        return len(victim_indices)
+
+    def update_metadata(self, chunk_id: str, metadata: dict[str, Any]) -> bool:
+        """Replace a chunk's metadata. Returns False if chunk_id not found."""
+        for i, c in enumerate(self._chunks):
+            if c.chunk_id == chunk_id:
+                self._chunks[i] = DocumentChunk(
+                    chunk_id=c.chunk_id,
+                    document_id=c.document_id,
+                    text=c.text,
+                    normalized_text=c.normalized_text,
+                    language=c.language,
+                    source=c.source,
+                    title=c.title,
+                    page=c.page,
+                    metadata=dict(metadata),
+                    chunk_index=c.chunk_index,
+                    content_hash=c.content_hash,
+                )
+                return True
+        return False
+
     # ------------------------------------------------------------------ search
     def search(
         self,

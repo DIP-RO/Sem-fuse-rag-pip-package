@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from semfuse.core.enums import Language
+from semfuse.utils.serializers import html_kv, html_table, to_dict, to_json
 
 
 def _utcnow() -> datetime:
@@ -68,6 +69,12 @@ class DocumentChunk:
     chunk_index: int = 0
     content_hash: str = ""
 
+    def to_dict(self) -> dict[str, Any]:
+        return to_dict(self)
+
+    def to_json(self, *, indent: int = 2) -> str:
+        return to_json(self, indent=indent)
+
 
 @dataclass(frozen=True)
 class SearchResult:
@@ -97,6 +104,23 @@ class SearchResult:
         preview = self.text if len(self.text) <= 60 else self.text[:57] + "..."
         return f"SearchResult(score={self.score:.4f}, text={preview!r})"
 
+    def to_dict(self) -> dict[str, Any]:
+        return to_dict(self)
+
+    def to_json(self, *, indent: int = 2) -> str:
+        return to_json(self, indent=indent)
+
+    def _repr_html_(self) -> str:
+        return html_kv([
+            ("score", f"{self.score:.4f}"),
+            ("text", self.text),
+            ("document_id", self.document_id or ""),
+            ("chunk_id", self.chunk_id or ""),
+            ("language", self.language.value),
+            ("source", self.source),
+            ("page", self.page if self.page is not None else ""),
+        ])
+
 
 @dataclass(frozen=True)
 class IndexInfo:
@@ -109,6 +133,12 @@ class IndexInfo:
     metric: str
     created_at: datetime = field(default_factory=_utcnow)
 
+    def to_dict(self) -> dict[str, Any]:
+        return to_dict(self)
+
+    def to_json(self, *, indent: int = 2) -> str:
+        return to_json(self, indent=indent)
+
 
 @dataclass(frozen=True)
 class CollectionInfo:
@@ -118,6 +148,21 @@ class CollectionInfo:
     document_count: int
     chunk_count: int
     language_distribution: dict[str, int] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return to_dict(self)
+
+    def to_json(self, *, indent: int = 2) -> str:
+        return to_json(self, indent=indent)
+
+    def _repr_html_(self) -> str:
+        lang = ", ".join(f"{k}: {v}" for k, v in sorted(self.language_distribution.items())) or "(none)"
+        return html_kv([
+            ("name", self.name),
+            ("document_count", self.document_count),
+            ("chunk_count", self.chunk_count),
+            ("language_distribution", lang),
+        ])
 
 
 @dataclass(frozen=True)
@@ -141,3 +186,20 @@ class RAGResponse:
     def __repr__(self) -> str:
         preview = self.answer if len(self.answer) <= 60 else self.answer[:57] + "..."
         return f"RAGResponse(answer={preview!r}, citations={len(self.citations)})"
+
+    def to_dict(self) -> dict[str, Any]:
+        return to_dict(self)
+
+    def to_json(self, *, indent: int = 2) -> str:
+        return to_json(self, indent=indent)
+
+    def _repr_html_(self) -> str:
+        rows = [
+            {"n": i, "score": f"{c.score:.4f}", "text": c.text, "source": c.source}
+            for i, c in enumerate(self.citations, start=1)
+        ]
+        return html_kv([
+            ("answer", self.answer),
+            ("model", self.model),
+            ("citations", len(self.citations)),
+        ]) + ("<h4>Citations</h4>" + html_table(rows) if rows else "")

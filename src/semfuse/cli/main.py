@@ -38,15 +38,20 @@ def _ensure_utf8_stdout() -> None:
 
 
 def _make_db(args: argparse.Namespace) -> SemFuse:
-    kwargs: dict[str, object] = {
-        "storage_path": args.storage,
-        "collection": args.collection,
-    }
+    from semfuse.core.config import SemFuseConfig
+
+    cfg = SemFuseConfig(storage_path=args.storage, collection=args.collection)
     if args.provider:
-        kwargs["embedding_provider"] = args.provider
+        cfg.embedding_provider = args.provider
+        # The hashing provider uses 256-dim by default; the local provider
+        # uses 384. Set the dimension to match so the index version check
+        # passes when reopening a hashing-based index from the CLI.
+        if args.provider == "hashing" and not args.model:
+            cfg.embedding_dimension = 256
     if args.model:
-        kwargs["embedding_model"] = args.model
-    return SemFuse(**kwargs)  # type: ignore[arg-type]
+        cfg.embedding_model = args.model
+    cfg.__post_init__()
+    return SemFuse(config=cfg)
 
 
 def _cmd_info(args: argparse.Namespace) -> int:
@@ -116,6 +121,134 @@ def _cmd_ask(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_stats(args: argparse.Namespace) -> int:
+    db = _make_db(args)
+    print(json.dumps(db.stats(), indent=2, ensure_ascii=False))
+    return 0
+
+
+def _cmd_similar(args: argparse.Namespace) -> int:
+    db = _make_db(args)
+    results = db.find_similar(args.text, top_k=args.top_k)
+    if args.json:
+        payload = [
+            {"score": r.score, "text": r.text, "document_id": r.document_id, "chunk_id": r.chunk_id}
+            for r in results
+        ]
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+    if not results:
+        print("No similar chunks found.")
+        return 0
+    for r in results:
+        print(f"{r.score:.4f}  {r.text}")
+    return 0
+
+
+def _cmd_dedup(args: argparse.Namespace) -> int:
+    db = _make_db(args)
+    pairs = db.find_duplicates(threshold=args.threshold)
+    if not pairs:
+        print("No near-duplicates found.")
+        return 0
+    print(f"Found {len(pairs)} near-duplicate pair(s) (threshold={args.threshold}):")
+    for i, (a, b) in enumerate(pairs, start=1):
+        pa = a.text if len(a.text) <= 60 else a.text[:57] + "..."
+        pb = b.text if len(b.text) <= 60 else b.text[:57] + "..."
+        print(f"  {i}. score={a.score:.4f}")
+        print(f"     A: {pa}")
+        print(f"     B: {pb}")
+    return 0
+
+
+def _cmd_inspect(args: argparse.Namespace) -> int:
+    db = _make_db(args)
+    if args.document_id:
+        chunks = db.get_document(args.document_id)
+        if not chunks:
+            print(f"No chunks found for document_id={args.document_id!r}")
+            return 1
+        payload = [
+            {
+                "chunk_id": c.chunk_id,
+                "chunk_index": c.chunk_index,
+                "language": c.language.value,
+                "text": c.text,
+                "metadata": c.metadata,
+            }
+            for c in chunks
+        ]
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+    # List all document ids.
+    doc_ids = db.document_ids()
+    print(f"Documents ({len(doc_ids)}):")
+    for did in doc_ids:
+        n = len(db.get_document(did))
+        print(f"  {did}  ({n} chunks)")
+    return 0
+
+
+def _cmd_eval(args: argparse.Namespace) -> int:
+    """Run a quick retrieval evaluation from a JSONL file of labeled samples."""
+    db = _make_db(args)
+    from semfuse.evaluation.runner import EvalSample, RetrievalEvaluator
+
+    samples: list[EvalSample] = []
+    with open(args.samples, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            import json as _json
+
+            obj = _json.loads(line)
+            samples.append(
+                EvalSample(
+                    query=obj["query"],
+                    relevant_document_ids=frozenset(obj["relevant_document_ids"]),
+                )
+            )
+    if not samples:
+        print("No samples loaded.")
+        return 1
+    report = RetrievalEvaluator(db).evaluate(samples, k_values=tuple(args.k_values))
+    print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
+def _cmd_benchmark(args: argparse.Namespace) -> int:
+    """Run a full benchmark from a JSON file of documents + samples."""
+    import json as _json
+
+    from semfuse.evaluation.rag_runner import RAGEvalSample
+    from semfuse.research import benchmark
+
+    data = _json.loads(Path(args.dataset).read_text(encoding="utf-8"))
+    documents = [(d["id"], d["text"]) for d in data["documents"]]
+    rag_samples = [
+        RAGEvalSample(
+            question=s["question"],
+            expected_answer=s.get("expected_answer"),
+            relevant_document_ids=frozenset(s.get("relevant_document_ids", [])),
+            should_refuse=s.get("should_refuse", False),
+        )
+        for s in data.get("rag_samples", [])
+    ]
+    exp = benchmark(
+        documents,
+        rag_samples=rag_samples or None,
+        name=args.name,
+        run_ablation=args.no_ablation is False,
+        run_baselines=args.no_baselines is False,
+    )
+    print(exp.summary())
+    if args.output:
+        exp.save(args.output)
+        print(f"\nSaved to {args.output}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="semfuse", description="SemFuse CLI")
     parser.add_argument("--storage", default=".semfuse", help="Storage path")
@@ -153,6 +286,42 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("question", help="Question text")
     p_ask.add_argument("--top-k", type=int, default=None, help="Context passages to retrieve")
     p_ask.set_defaults(func=_cmd_ask)
+
+    p_stats = sub.add_parser("stats", help="Show corpus statistics")
+    p_stats.set_defaults(func=_cmd_stats)
+
+    p_similar = sub.add_parser("similar", help="Find chunks similar to a text")
+    p_similar.add_argument("text", help="Text to find similar chunks for")
+    p_similar.add_argument("--top-k", type=int, default=5, help="Number of results")
+    p_similar.add_argument("--json", action="store_true", help="Emit JSON results")
+    p_similar.set_defaults(func=_cmd_similar)
+
+    p_dedup = sub.add_parser("dedup", help="Find near-duplicate chunk pairs")
+    p_dedup.add_argument(
+        "--threshold", type=float, default=0.85, help="Similarity threshold (default: 0.85)"
+    )
+    p_dedup.set_defaults(func=_cmd_dedup)
+
+    p_inspect = sub.add_parser("inspect", help="Inspect documents and chunks")
+    p_inspect.add_argument(
+        "--document-id", default=None, help="Show chunks for a specific document id"
+    )
+    p_inspect.set_defaults(func=_cmd_inspect)
+
+    p_eval = sub.add_parser("eval", help="Run retrieval evaluation from a JSONL samples file")
+    p_eval.add_argument("samples", help="JSONL file with {query, relevant_document_ids} per line")
+    p_eval.add_argument(
+        "--k-values", type=int, nargs="+", default=[1, 5], help="K values for metrics"
+    )
+    p_eval.set_defaults(func=_cmd_eval)
+
+    p_bench = sub.add_parser("benchmark", help="Run a full benchmark from a JSON dataset file")
+    p_bench.add_argument("dataset", help="JSON file with 'documents' and 'rag_samples' arrays")
+    p_bench.add_argument("--name", default="cli-benchmark", help="Experiment name")
+    p_bench.add_argument("--output", default=None, help="Save results to this JSON path")
+    p_bench.add_argument("--no-ablation", action="store_true", help="Skip ablation experiments")
+    p_bench.add_argument("--no-baselines", action="store_true", help="Skip baseline comparison")
+    p_bench.set_defaults(func=_cmd_benchmark)
 
     return parser
 

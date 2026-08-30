@@ -50,4 +50,7 @@ __all__ = [
     "SearchResult",
     "CollectionInfo",
     "RAGResponse",
+    # Subpackages (import lazily to keep top-level import light).
+    # Users do: from semfuse.research import benchmark, Experiment
+    #           from semfuse.ingest import add_jsonl, add_csv
 ]

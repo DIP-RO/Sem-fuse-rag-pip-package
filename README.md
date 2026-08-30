@@ -8,7 +8,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/DIP-RO/Sem-fuse-rag-pip-package?style=flat)](https://github.com/DIP-RO/Sem-fuse-rag-pip-package/stargazers)
 [![GitHub forks](https://img.shields.io/github/forks/DIP-RO/Sem-fuse-rag-pip-package?style=flat)](https://github.com/DIP-RO/Sem-fuse-rag-pip-package/forks)
 [![Docker](https://img.shields.io/badge/docker-ghcr.io-blue)](https://github.com/DIP-RO/Sem-fuse-rag-pip-package/pkgs/container/semfuse)
-[![Tests](https://img.shields.io/badge/tests-310%20passing-brightgreen)](https://github.com/DIP-RO/Sem-fuse-rag-pip-package/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-378%20passing-brightgreen)](https://github.com/DIP-RO/Sem-fuse-rag-pip-package/actions/workflows/ci.yml)
 
 > Lightweight multilingual semantic retrieval with first-class **Bangla**,
 > **English**, **Banglish**, and **mixed-language** support, plus an optional
@@ -57,6 +57,7 @@ print(db.search("Bangladesh er capital ki?"))
 - [Ablation Experiments](#ablation-experiments)
 - [Baseline Comparison](#baseline-comparison)
 - [Academic Benchmarking](#academic-benchmarking)
+- [One-Call Benchmark & Experiment Management](#one-call-benchmark--experiment-management)
 - [Configuration Reference](#configuration-reference)
 - [API Reference](#api-reference)
 - [Installation Extras](#installation-extras)
@@ -96,6 +97,7 @@ Bangladesher rajdhani ki?            ← Banglish (variant)
 - **Multilingual semantic retrieval**: Bangla, English, cross-lingual
 - **Banglish detection, normalization, and transliteration** ([docs/banglish.md](docs/banglish.md))
 - **Document ingestion**: TXT/MD, PDF, DOCX loaders with recursive chunking
+- **Structured data ingestion**: JSONL, CSV, and dict records (`add_jsonl`, `add_csv`, `add_records`)
 - **Keyword (BM25) and hybrid retrieval** with weighted / RRF score fusion
 - **Reranking**: offline lexical reranker or a multilingual cross-encoder
 - **RAG with numbered citations**: offline extractive default, local SLM for generative answers, OpenAI optional
@@ -103,16 +105,27 @@ Bangladesher rajdhani ki?            ← Banglish (variant)
 - **RAG evaluation**: answer accuracy, faithfulness, citation accuracy, refusal accuracy
 - **Ablation experiments**: toggle reranking, search mode, fusion, weights for controlled studies
 - **Baseline comparison**: SemFuse vs raw LLM, with JSON export for paper tables
+- **One-call benchmark**: `benchmark()` runs retrieval + RAG + ablation + baselines in one call
+- **Experiment save/load**: persist full results to JSON, reload for reproducibility, export to CSV
+- **Corpus statistics**: `db.stats()` — chunk counts, language distribution, avg/min/max lengths
+- **Near-duplicate detection**: `db.find_duplicates()` and `db.find_similar()` for corpus exploration
+- **Query expansion**: `db.expand_query()` surfaces vocabulary from top retrieved passages
+- **Batch search**: `db.search_many()` for evaluation loops and notebooks
+- **Document/chunk access**: `db.get_chunk()`, `db.get_document()`, `db.remove_document()`, `db.update_metadata()`
+- **Context manager**: `with SemFuse() as db:` auto-persists on exit
+- **Rich Jupyter repr**: `display(result)` renders HTML tables in notebooks
+- **Serialization**: `to_dict()` / `to_json()` on all result and report objects
 - **Local persistent vector store** (numpy-based, no external services)
 - **Deterministic offline embedding provider** for testing
 - **Configurable** embedding providers, metrics, search modes, fusion, rerankers, LLMs
 - **Metadata filtering, collections, content-hash deduplication**
 - **Index version guards** (clear errors on model/dimension mismatch)
 - **Typed results** with citations-ready metadata
-- **CLI**: `semfuse info | index | search | ask`
+- **CLI**: `semfuse info | index | search | ask | stats | similar | dedup | inspect | eval | benchmark`
 - **Docker image**: multi-arch (amd64/arm64) on GHCR
-- **Lightweight core**: numpy + sentence-transformers only by default
-- **310 tests** (offline unit + integration + language + retrieval + persistence + SLM grounding + edge cases)
+- **Lightweight core**: numpy only by default (zero new dependencies added)
+
+- **378 tests** (offline unit + integration + language + retrieval + persistence + SLM grounding + edge cases)
 
 ---
 
@@ -399,6 +412,25 @@ semfuse search "Bangladesh er capital ki?" --top-k 3 --mode hybrid --json
 
 # Ask a question (RAG with citations)
 semfuse ask "bhorti porikkha kokhon hobe?"
+
+# Show corpus statistics (chunk counts, language distribution, avg lengths)
+semfuse stats
+
+# Find chunks similar to a text
+semfuse similar "capital of Bangladesh" --top-k 5 --json
+
+# Find near-duplicate chunk pairs in the index
+semfuse dedup --threshold 0.85
+
+# Inspect documents and chunks
+semfuse inspect                     # list all document ids
+semfuse inspect --document-id d1    # show chunks of a specific document
+
+# Run retrieval evaluation from a JSONL samples file
+semfuse eval samples.jsonl --k-values 1 5
+
+# Run a full benchmark from a JSON dataset file
+semfuse benchmark dataset.json --name "my-experiment" --output results.json
 
 # Use a different storage path / collection / provider
 semfuse --storage ./.semfuse --collection admission info
@@ -917,6 +949,102 @@ This runs:
 
 Output is a formatted table. Use `report.to_dict()` to export as JSON for
 LaTeX table generation in your paper.
+
+---
+
+## One-Call Benchmark & Experiment Management
+
+The `semfuse.research` subpackage wraps all evaluation modes into a single
+`benchmark()` call and returns an `Experiment` object you can save, reload,
+and export:
+
+```python
+from semfuse.research import benchmark, Experiment
+from semfuse.evaluation.rag_runner import RAGEvalSample
+from semfuse.evaluation.runner import EvalSample
+
+documents = [
+    ("capital_bn", "ঢাকা বাংলাদেশের রাজধানী।"),
+    ("capital_en", "Dhaka is the capital of Bangladesh."),
+]
+
+rag_samples = [
+    RAGEvalSample(question="বাংলাদেশের রাজধানী কী?", expected_answer="ঢাকা",
+                  relevant_document_ids=frozenset({"capital_bn"})),
+]
+
+retrieval_samples = [
+    EvalSample(query="capital of Bangladesh", relevant_document_ids=frozenset({"capital_en"})),
+]
+
+# One call runs retrieval + RAG + ablation + baselines
+exp = benchmark(
+    documents,
+    rag_samples=rag_samples,
+    retrieval_samples=retrieval_samples,
+    name="my-experiment",
+)
+
+print(exp.summary())         # human-readable summary
+exp.save("results.json")     # persist for reproducibility
+exp.to_csv("per_query.csv")  # export per-query rows for spreadsheets
+
+exp2 = Experiment.load("results.json")  # reload later
+```
+
+### Structured Data Ingestion
+
+Index from JSONL or CSV files in one line (stdlib only, no pandas needed):
+
+```python
+from semfuse import SemFuse
+from semfuse.ingest import add_jsonl, add_csv
+
+db = SemFuse()
+add_jsonl(db, "corpus.jsonl", text_field="body", id_field="doc_id")
+add_csv(db, "corpus.csv", text_field="abstract")
+
+# Or index dict records directly
+db.add_records([
+    {"id": "a1", "text": "ঢাকা বাংলাদেশের রাজধানী।", "topic": "geo"},
+    {"id": "a2", "text": "Dhaka is the capital.", "topic": "geo"},
+])
+```
+
+### Corpus Exploration
+
+```python
+db = SemFuse()
+db.add_many(["ঢাকা বাংলাদেশের রাজধানী।", "Dhaka is the capital of Bangladesh."])
+
+db.stats()                # chunk counts, language distribution, avg lengths
+db.find_similar("capital")  # chunks most similar to a text
+db.find_duplicates()        # near-duplicate chunk pairs (cosine >= 0.85)
+db.expand_query("capital")  # vocabulary surfaced by retrieval
+db.document_ids()           # all document ids in the index
+db.get_document("d1")       # all chunks of a document
+```
+
+### Rich Jupyter Display
+
+All result and report objects render as HTML tables in notebooks:
+
+```python
+from semfuse import SemFuse
+
+db = SemFuse()
+db.add("ঢাকা বাংলাদেশের রাজধানী।")
+
+result = db.search("capital")[0]
+display(result)            # HTML table in Jupyter
+
+response = db.ask("capital ki?")
+display(response)          # answer + citations table
+
+# Serialize any result
+result.to_dict()           # -> dict
+result.to_json()           # -> JSON string
+```
 
 ---
 

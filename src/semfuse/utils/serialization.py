@@ -27,7 +27,7 @@ def dump_json(obj: Any, path: str | Path) -> None:
     """Write ``obj`` as pretty JSON to ``path``."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(obj, default=_default, indent=2, ensure_ascii=False))
+    p.write_text(json.dumps(obj, default=_default, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def dumps_json(obj: Any) -> str:
@@ -37,7 +37,7 @@ def dumps_json(obj: Any) -> str:
 
 def load_json(path: str | Path) -> Any:
     """Read JSON from ``path``."""
-    return json.loads(Path(path).read_text())
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def parse_datetime(value: Any) -> datetime | None:
