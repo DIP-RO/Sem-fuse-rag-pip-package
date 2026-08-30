@@ -16,6 +16,7 @@ def cli_storage(tmp_path):
     storage = tmp_path / "store"
     cfg = SemFuseConfig(
         embedding_provider="hashing",
+        embedding_model="hashing-ngram",
         embedding_dimension=256,
         storage_path=str(storage),
     )
@@ -96,7 +97,10 @@ def test_cli_eval(tmp_path, capsys):
     # Build a storage with data
     storage = tmp_path / "store"
     cfg = SemFuseConfig(
-        embedding_provider="hashing", embedding_dimension=256, storage_path=str(storage)
+        embedding_provider="hashing",
+        embedding_model="hashing-ngram",
+        embedding_dimension=256,
+        storage_path=str(storage),
     )
     db = SemFuse(config=cfg)
     db.add("Dhaka is the capital.", document_id="d1")

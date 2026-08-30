@@ -16,6 +16,7 @@ from semfuse.ingest import add_csv, add_jsonl
 def _make_db(td: str) -> SemFuse:
     cfg = SemFuseConfig(
         embedding_provider="hashing",
+        embedding_model="hashing-ngram",
         embedding_dimension=256,
         storage_path=td,
     )

@@ -43,11 +43,13 @@ def _make_db(args: argparse.Namespace) -> SemFuse:
     cfg = SemFuseConfig(storage_path=args.storage, collection=args.collection)
     if args.provider:
         cfg.embedding_provider = args.provider
-        # The hashing provider uses 256-dim by default; the local provider
-        # uses 384. Set the dimension to match so the index version check
-        # passes when reopening a hashing-based index from the CLI.
+        # The hashing provider uses 256-dim and model "hashing-ngram"; the
+        # local provider uses 384-dim and a sentence-transformers model.
+        # Set both explicitly so behavior is identical whether or not
+        # sentence-transformers is installed (CI vs local).
         if args.provider == "hashing" and not args.model:
             cfg.embedding_dimension = 256
+            cfg.embedding_model = "hashing-ngram"
     if args.model:
         cfg.embedding_model = args.model
     cfg.__post_init__()

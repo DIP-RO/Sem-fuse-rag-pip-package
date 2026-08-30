@@ -20,6 +20,7 @@ from semfuse.core.exceptions import ConfigurationError
 def _make_db(td: str) -> SemFuse:
     cfg = SemFuseConfig(
         embedding_provider="hashing",
+        embedding_model="hashing-ngram",
         embedding_dimension=256,
         storage_path=td,
         search_mode=SearchMode.HYBRID,
