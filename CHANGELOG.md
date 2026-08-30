@@ -4,6 +4,59 @@ All notable changes to SemFuse are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] — 2026-08-30
+
+### Added — Researcher & developer experience enrichment
+
+Major usability upgrade focused on less code, better inspection, and
+stronger research workflows. Zero new dependencies (numpy-only core).
+
+#### New subpackages
+
+- **`semfuse.research`** — one-call benchmark and experiment management:
+  - `benchmark()` runs retrieval + RAG + ablation + baselines in one call
+  - `Experiment` object with `save()`, `load()`, `to_csv()`, `summary()`,
+    `_repr_html_()` for reproducible research
+
+- **`semfuse.ingest`** — structured data ingestion (stdlib only):
+  - `add_jsonl()` — index from JSONL files
+  - `add_csv()` — index from CSV files
+
+#### New SemFuse client methods
+
+- Context manager: `with SemFuse() as db:` (auto-persists on exit)
+- `search_many()` — batch search for evaluation loops
+- `stats()` — corpus statistics (chunk/doc counts, language distribution,
+  avg/min/max chunk lengths, unique content hashes)
+- `find_similar()` — find chunks similar to any text
+- `find_duplicates()` — near-duplicate chunk pairs via cosine similarity
+- `expand_query()` — query expansion from top retrieved passages
+- `get_chunk()`, `get_document()`, `document_ids()`, `iter_chunks()`
+- `remove_document()`, `update_metadata()`
+- `add_records()` — index dict records with auto metadata extraction
+
+#### Serialization & rich display
+
+- `to_dict()` / `to_json()` on `SearchResult`, `RAGResponse`,
+  `CollectionInfo`, `DocumentChunk`, and all evaluation reports
+- `_repr_html_()` for Jupyter notebooks (HTML tables)
+- `save()` / `to_csv()` on ablation/baseline reports
+
+#### CLI expansion (6 new subcommands)
+
+- `semfuse stats` — corpus statistics
+- `semfuse similar` — find similar chunks
+- `semfuse dedup` — near-duplicate detection
+- `semfuse inspect` — document/chunk inspection
+- `semfuse eval` — retrieval evaluation from JSONL
+- `semfuse benchmark` — full benchmark from JSON dataset
+
+#### Cross-platform robustness
+
+- All file I/O uses explicit `encoding="utf-8"` (Windows-safe)
+- Python 3.10–3.14 tested in CI
+- 378 tests (68 new), ruff clean, mypy clean
+
 ## [0.9.0] — 2026-08-22
 
 ### Added — RAG evaluation framework for academic benchmarking
