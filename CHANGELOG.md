@@ -4,6 +4,15 @@ All notable changes to SemFuse are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.2] — 2026-12-29
+
+### Added — Package statistics CLI
+
+- Added `semfuse package-stats` for current PyPI release and download data.
+- Reports daily, weekly, monthly, and available 180-day download totals.
+- Links to Pepy for the estimated lifetime download count because PyPI does
+  not publish an official all-time total.
+
 ## [0.10.1] — 2026-12-29
 
 ### Documentation and release metadata

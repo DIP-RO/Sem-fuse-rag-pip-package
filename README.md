@@ -73,6 +73,16 @@ print(db.search("Bangladesh er capital ki?"))
 
 ## Package Stats
 
+To inspect the current release and download data from a terminal:
+
+```bash
+semfuse package-stats
+```
+
+The command reports downloads for the last day, week, month, and available
+180-day PyPI Stats window. PyPI does not provide an official lifetime total;
+the output includes a Pepy link for the lifetime estimate.
+
 The badges at the top are live and update automatically. **Downloads total**
 is the estimated lifetime download count across all releases, provided by
 Pepy. PyPI does not publish an official all-time download counter; use the
@@ -137,7 +147,7 @@ Bangladesher rajdhani ki?            ← Banglish (variant)
 - **Metadata filtering, collections, content-hash deduplication**
 - **Index version guards** (clear errors on model/dimension mismatch)
 - **Typed results** with citations-ready metadata
-- **CLI**: `semfuse info | index | search | ask | stats | similar | dedup | inspect | eval | benchmark`
+- **CLI**: `semfuse info | index | search | ask | stats | similar | dedup | inspect | eval | benchmark | package-stats`
 - **Docker image**: multi-arch (amd64/arm64) on GHCR
 - **Lightweight core**: numpy only by default (zero new dependencies added)
 
@@ -447,6 +457,7 @@ semfuse eval samples.jsonl --k-values 1 5
 
 # Run a full benchmark from a JSON dataset file
 semfuse benchmark dataset.json --name "my-experiment" --output results.json
+semfuse package-stats
 
 # Use a different storage path / collection / provider
 semfuse --storage ./.semfuse --collection admission info

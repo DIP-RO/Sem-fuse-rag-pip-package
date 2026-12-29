@@ -251,6 +251,16 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_package_stats(args: argparse.Namespace) -> int:
+    from semfuse import __version__
+    from semfuse.cli.package_stats import fetch_package_stats
+
+    output = fetch_package_stats(timeout=args.timeout)
+    output["installed_version"] = __version__
+    print(json.dumps(output, indent=2, ensure_ascii=False))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="semfuse", description="SemFuse CLI")
     parser.add_argument("--storage", default=".semfuse", help="Storage path")
@@ -324,6 +334,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--no-ablation", action="store_true", help="Skip ablation experiments")
     p_bench.add_argument("--no-baselines", action="store_true", help="Skip baseline comparison")
     p_bench.set_defaults(func=_cmd_benchmark)
+
+    p_package_stats = sub.add_parser(
+        "package-stats",
+        help="Show PyPI release and download statistics",
+    )
+    p_package_stats.add_argument(
+        "--timeout",
+        type=float,
+        default=5.0,
+        help="Network timeout in seconds per request (default: 5)",
+    )
+    p_package_stats.set_defaults(func=_cmd_package_stats)
 
     return parser
 

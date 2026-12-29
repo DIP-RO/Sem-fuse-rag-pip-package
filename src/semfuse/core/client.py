@@ -48,7 +48,7 @@ from semfuse.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
-__version__ = "0.10.1"
+__version__ = "0.10.2"
 
 _INDEX_INFO_FILE = "index_info.json"
 
