@@ -49,5 +49,5 @@ def test_package_stats_cli_outputs_installed_version(monkeypatch, capsys):
 
     output = json.loads(capsys.readouterr().out)
     assert output["package"] == "semfuse"
-    assert output["installed_version"] == "0.10.2"
+    assert output["installed_version"] == "0.10.3"
     assert output["timeout"] == 2

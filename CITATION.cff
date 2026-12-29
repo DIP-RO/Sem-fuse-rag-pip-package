@@ -2,7 +2,7 @@ cff-version: 1.2.0
 title: "SemFuse: Lightweight Multilingual Semantic Retrieval for Bangla, English, and Banglish with Evidence-Grounded RAG"
 message: "If you use SemFuse in your research, please cite it using this metadata."
 type: software
-version: 0.10.2
+version: 0.10.3
 license: Apache-2.0
 repository-code: "https://github.com/DIP-RO/Sem-fuse-rag-pip-package"
 url: "https://pypi.org/project/semfuse/"
@@ -20,7 +20,7 @@ keywords:
 preferred-citation:
   type: software
   title: "SemFuse: Lightweight Multilingual Semantic Retrieval for Bangla, English, and Banglish with Evidence-Grounded RAG"
-  version: 0.10.2
+  version: 0.10.3
   license: Apache-2.0
   url: "https://github.com/DIP-RO/Sem-fuse-rag-pip-package"
   date-released: "2026-08-30"

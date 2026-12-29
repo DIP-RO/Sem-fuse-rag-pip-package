@@ -4,6 +4,13 @@ All notable changes to SemFuse are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.3] — 2026-12-29
+
+### Fixed — Python 3.10 compatibility
+
+- Replaced the Python 3.11-only `datetime.UTC` constant in
+  `semfuse package-stats` with the supported `timezone.utc` API.
+
 ## [0.10.2] — 2026-12-29
 
 ### Added — Package statistics CLI

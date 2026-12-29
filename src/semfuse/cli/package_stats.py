@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -61,5 +61,5 @@ def fetch_package_stats(package: str = "semfuse", timeout: float = 5.0) -> dict[
             "PyPI does not publish an official lifetime total; see the Pepy page for an estimate."
         ),
         "source": "https://pypistats.org/api/",
-        "fetched_at": datetime.now(UTC).isoformat(),
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
     }
