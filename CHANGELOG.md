@@ -4,6 +4,13 @@ All notable changes to SemFuse are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.1] — 2026-12-29
+
+### Documentation and release metadata
+
+- Added live monthly and lifetime PyPI download badges and package statistics
+  documentation to the README.
+
 ## [0.10.0] — 2026-08-30
 
 ### Added — Researcher & developer experience enrichment

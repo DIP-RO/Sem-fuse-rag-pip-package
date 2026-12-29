@@ -4,7 +4,8 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/semfuse)](https://pypi.org/project/semfuse/)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Tests](https://github.com/DIP-RO/Sem-fuse-rag-pip-package/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DIP-RO/Sem-fuse-rag-pip-package/actions/workflows/ci.yml)
-[![PyPI downloads](https://img.shields.io/pypi/dm/semfuse)](https://pypistats.org/packages/semfuse)
+[![PyPI downloads/month](https://img.shields.io/pypi/dm/semfuse?label=downloads%2Fmonth)](https://pypistats.org/packages/semfuse)
+[![PyPI downloads total](https://img.shields.io/pepy/dt/semfuse?label=downloads%20total)](https://pepy.tech/project/semfuse)
 [![GitHub stars](https://img.shields.io/github/stars/DIP-RO/Sem-fuse-rag-pip-package?style=flat)](https://github.com/DIP-RO/Sem-fuse-rag-pip-package/stargazers)
 [![GitHub forks](https://img.shields.io/github/forks/DIP-RO/Sem-fuse-rag-pip-package?style=flat)](https://github.com/DIP-RO/Sem-fuse-rag-pip-package/forks)
 [![Docker](https://img.shields.io/badge/docker-ghcr.io-blue)](https://github.com/DIP-RO/Sem-fuse-rag-pip-package/pkgs/container/semfuse)
@@ -32,6 +33,7 @@ print(db.search("Bangladesh er capital ki?"))
 
 ## Table of Contents
 
+- [Package Stats](#package-stats)
 - [Why SemFuse?](#why-semfuse)
 - [Features](#features)
 - [Quickstart](#quickstart)
@@ -66,6 +68,20 @@ print(db.search("Bangladesh er capital ki?"))
 - [Project Structure](#project-structure)
 - [Contributing](#contributing)
 - [License](#license)
+
+---
+
+## Package Stats
+
+The badges at the top are live and update automatically. **Downloads total**
+is the estimated lifetime download count across all releases, provided by
+Pepy. PyPI does not publish an official all-time download counter; use the
+[Pepy project page](https://pepy.tech/project/semfuse) for the current total
+and the [PyPI statistics page](https://pypistats.org/packages/semfuse) for
+download history.
+
+[![Downloads this month](https://img.shields.io/pypi/dm/semfuse?label=downloads%2Fmonth)](https://pypistats.org/packages/semfuse)
+[![Downloads total](https://img.shields.io/pepy/dt/semfuse?label=downloads%20total)](https://pepy.tech/project/semfuse)
 
 ---
 
